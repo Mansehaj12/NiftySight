@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 backend/.env
 backend/app/data/*.db
+backend/app/data/*.db-*
 
 # Node & Frontend
 frontend/node_modules/
