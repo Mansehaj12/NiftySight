@@ -43,9 +43,15 @@ export interface StockRow {
   week_52_high: number | null;
   week_52_low: number | null;
   rsi_14: number | null;
+  sma_5?: number | null;
   sma_20: number | null;
   sma_50: number | null;
+  sma_200?: number | null;
   ema_20: number | null;
+  volume_ratio?: number | null;
+  short_term_trend?: Direction | null;
+  long_term_trend?: Direction | null;
+  volume_confirmed?: boolean | null;
   prediction_direction: Direction | null;
   prediction_confidence: number | null;
   predicted_change_pct: number | null;
@@ -69,8 +75,10 @@ export interface IndicatorPoint {
 }
 
 export interface IndicatorSeries {
+  sma_5: IndicatorPoint[];
   sma_20: IndicatorPoint[];
   sma_50: IndicatorPoint[];
+  sma_200: IndicatorPoint[];
   ema_20: IndicatorPoint[];
   bb_upper: IndicatorPoint[];
   bb_mid: IndicatorPoint[];
@@ -80,6 +88,116 @@ export interface IndicatorSeries {
   macd: IndicatorPoint[];
   macd_signal: IndicatorPoint[];
   macd_hist: IndicatorPoint[];
+}
+
+export interface TrendVolumeSummary {
+  short_term: {
+    trend: Direction;
+    signal: string;
+    sma_5: number | null;
+    sma_20: number | null;
+    spread_pct: number;
+  };
+  long_term: {
+    trend: Direction;
+    signal: string;
+    sma_50: number | null;
+    sma_200: number | null;
+    spread_pct: number;
+  };
+  volume: {
+    latest: number;
+    avg_20: number;
+    ratio: number;
+    confirmed: boolean;
+    status: string;
+  };
+  when_to_buy_verdict: string;
+}
+
+export interface FundamentalCheck {
+  category: string;
+  label: string;
+  value: string;
+  target: string;
+  status: "PASS" | "FAIL" | "N/A";
+  weight: number;
+}
+
+export interface MarginHistoryPoint {
+  year: string;
+  revenue_cr: number | null;
+  operating_margin_pct: number | null;
+  net_margin_pct: number | null;
+  eps: number | null;
+}
+
+export interface FundamentalSnapshot {
+  symbol: string;
+  roe_pct: number | null;
+  roce_pct: number | null;
+  op_margin_pct: number | null;
+  net_margin_pct: number | null;
+  revenue_cagr_pct: number | null;
+  eps_growth_pct: number | null;
+  debt_to_equity: number | null;
+  interest_coverage: number | null;
+  operating_cashflow_cr: number | null;
+  free_cashflow_cr: number | null;
+  trailing_pe: number | null;
+  forward_pe: number | null;
+  peg_ratio: number | null;
+  promoter_holding_pct: number | null;
+  institutional_holding_pct: number | null;
+  margin_history: MarginHistoryPoint[];
+  checks: FundamentalCheck[];
+  quality_score: number;
+  quality_verdict: string;
+  data_source: string;
+  updated_at: string;
+}
+
+export interface StockStrategyResponse {
+  symbol: string;
+  what_to_buy: FundamentalSnapshot;
+  when_to_buy_matrix: Array<
+    TrendVolumeSummary & {
+      timeframe: Timeframe;
+      verdict: string;
+      ml_direction: Direction;
+      ml_confidence: number;
+    }
+  >;
+}
+
+export interface BuyRadarItem {
+  symbol: string;
+  company_name: string;
+  sector: string;
+  last_price: number;
+  pct_change: number;
+  volume: number;
+  volume_ratio: number | null;
+  volume_confirmed: boolean | null;
+  sma_5: number | null;
+  sma_20: number | null;
+  sma_50: number | null;
+  sma_200: number | null;
+  short_term_trend: Direction | null;
+  long_term_trend: Direction | null;
+  prediction_direction: Direction | null;
+  prediction_confidence: number | null;
+  quality_score: number;
+  quality_verdict: string;
+  roe_pct: number | null;
+  roce_pct: number | null;
+  debt_to_equity: number | null;
+  free_cashflow_cr: number | null;
+  trailing_pe: number | null;
+  promoter_holding_pct: number | null;
+  timing_score: number;
+  combined_score: number;
+  action_tag: string;
 }
 
 export interface PredictionDriver {

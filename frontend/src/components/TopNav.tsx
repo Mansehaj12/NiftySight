@@ -9,6 +9,7 @@ import {
   Filter,
   LayoutDashboard,
   Menu,
+  Radar,
   Search,
   TrendingUp,
   User,
@@ -26,8 +27,9 @@ interface TopNavProps {
 
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/market", label: "Market Overview", icon: Compass },
-  { to: "/stocks", label: "Stock Explorer", icon: BarChart3 },
+  { to: "/buy-radar", label: "Buy Radar", icon: Radar },
+  { to: "/market", label: "Market", icon: Compass },
+  { to: "/stocks", label: "Explorer", icon: BarChart3 },
   { to: "/predictions", label: "Predictions", icon: TrendingUp },
   { to: "/screener", label: "Screener", icon: Filter },
   { to: "/watchlist", label: "Watchlist", icon: Bookmark },

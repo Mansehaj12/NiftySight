@@ -52,6 +52,21 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 def init_db() -> None:
     from app.database import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
+    # Lightweight additive column migration for existing local DBs
+    new_cols = [
+        ("quote_snapshots", "sma_5", "FLOAT"),
+        ("quote_snapshots", "sma_200", "FLOAT"),
+        ("quote_snapshots", "volume_ratio", "FLOAT"),
+        ("quote_snapshots", "short_term_trend", "VARCHAR(32)"),
+        ("quote_snapshots", "long_term_trend", "VARCHAR(32)"),
+        ("quote_snapshots", "volume_confirmed", "BOOLEAN"),
+    ]
+    with engine.begin() as conn:
+        for tbl, col, col_type in new_cols:
+            try:
+                conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_type}"))
+            except Exception:
+                pass
 
 
 def get_db():

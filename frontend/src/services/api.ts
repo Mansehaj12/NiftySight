@@ -1,9 +1,11 @@
 import type {
+  BuyRadarItem,
   HealthResponse,
   MarketOverviewResponse,
   StockAnalysisResponse,
   StockPrediction,
   StockRow,
+  StockStrategyResponse,
   Timeframe,
   TimeframeModelEvaluation,
   WatchlistData,
@@ -71,6 +73,12 @@ export const api = {
 
   getStockAnalysis: (symbol: string, timeframe: Timeframe = "1d") =>
     request<StockAnalysisResponse>(`/api/stocks/${encodeURIComponent(symbol)}?timeframe=${timeframe}`),
+
+  getStockStrategy: (symbol: string) =>
+    request<StockStrategyResponse>(`/api/stocks/${encodeURIComponent(symbol)}/strategy`),
+
+  getBuyRadar: (limit = 18) =>
+    request<{ count: number; items: BuyRadarItem[] }>(`/api/strategy/buy-radar?limit=${limit}`),
 
   getStockPrediction: (symbol: string, timeframe: Timeframe = "5m") =>
     request<StockPrediction>(`/api/predictions/${encodeURIComponent(symbol)}?timeframe=${timeframe}`),

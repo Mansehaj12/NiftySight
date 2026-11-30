@@ -10,7 +10,7 @@ import {
 import type { IndicatorSeries, OHLCVBar } from "../types/market";
 import { formatINR, formatNumber, formatVolume } from "../utils/format";
 
-export type OverlayKey = "sma_20" | "sma_50" | "ema_20" | "bb" | "vwap";
+export type OverlayKey = "sma_5" | "sma_20" | "sma_50" | "sma_200" | "ema_20" | "bb" | "vwap";
 export type OscillatorKey = "none" | "rsi" | "macd";
 
 interface CandlestickChartProps {
@@ -118,8 +118,10 @@ export function CandlestickChart({
     };
 
     if (indicators) {
+      if (overlays.sma_5) addLine(indicators.sma_5, "#EC4899", "SMA 5", 2);
       if (overlays.sma_20) addLine(indicators.sma_20, "#2563EB", "SMA 20", 2);
       if (overlays.sma_50) addLine(indicators.sma_50, "#D97706", "SMA 50", 2);
+      if (overlays.sma_200) addLine(indicators.sma_200, "#0F172A", "SMA 200", 2);
       if (overlays.ema_20) addLine(indicators.ema_20, "#0891B2", "EMA 20", 2);
       if (overlays.vwap) addLine(indicators.vwap, "#7C3AED", "VWAP", 1);
       if (overlays.bb) {

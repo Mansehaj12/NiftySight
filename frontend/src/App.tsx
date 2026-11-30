@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { TopNav } from "./components/TopNav";
+import { BuyRadarPage } from "./pages/BuyRadarPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { MarketOverviewPage } from "./pages/MarketOverviewPage";
 import { PredictionsPage } from "./pages/PredictionsPage";
@@ -33,6 +34,7 @@ export function App() {
         <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 lg:px-6 py-5">
           <Routes>
             <Route path="/" element={<DashboardPage />} />
+            <Route path="/buy-radar" element={<BuyRadarPage />} />
             <Route path="/market" element={<MarketOverviewPage />} />
             <Route path="/stocks" element={<StockExplorerPage />} />
             <Route path="/stocks/:symbol" element={<StockAnalysisPage profile={profile} />} />

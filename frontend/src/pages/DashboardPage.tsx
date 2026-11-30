@@ -12,8 +12,10 @@ import type { MarketOverviewResponse, Timeframe } from "../types/market";
 import { formatISTTime, formatNumber, formatPct } from "../utils/format";
 
 const DEFAULT_OVERLAYS: Record<OverlayKey, boolean> = {
+  sma_5: false,
   sma_20: false,
   sma_50: false,
+  sma_200: false,
   ema_20: false,
   bb: false,
   vwap: false,

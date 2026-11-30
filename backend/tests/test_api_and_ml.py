@@ -116,3 +116,18 @@ def test_live_ticks_and_root_endpoint(client):
     body = tick_res.json()
     assert body["status"] == "ok"
     assert body["updated_at"].endswith("+00:00") or body["updated_at"].endswith("Z")
+
+
+def test_when_and_what_to_buy_strategy(client):
+    strat = client.get("/api/stocks/RELIANCE/strategy")
+    assert strat.status_code == 200
+    payload = strat.json()
+    assert payload["symbol"] == "RELIANCE"
+    tfs = {r["timeframe"] for r in payload["when_to_buy_matrix"]}
+    assert tfs == {"5m", "15m", "1h", "1d"}
+    assert "checks" in payload["what_to_buy"]
+    assert len(payload["what_to_buy"]["checks"]) >= 8
+
+    radar = client.get("/api/strategy/buy-radar?limit=6")
+    assert radar.status_code == 200
+    assert radar.json()["count"] >= 1

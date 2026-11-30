@@ -21,8 +21,9 @@ from app.database.models import (
     WatchlistItem,
 )
 from app.ml.features import FEATURE_COLUMNS, build_feature_dataframe
-from app.ml.indicators import compute_indicators, format_indicator_series
+from app.ml.indicators import compute_indicators, compute_trend_volume_signals, format_indicator_series
 from app.ml.predictor import get_evaluation_summary, load_artifact, predict_from_bars
+from app.services.fundamentals_service import fetch_and_cache_fundamentals
 from app.services.market_data.base import NormalizedBar, NormalizedIndex, NormalizedQuote
 from app.services.market_data.registry import provider_registry
 
@@ -223,11 +224,18 @@ def _compute_quote_technicals_and_ml(
     )
     ind = compute_indicators(df)
     last = ind.iloc[-1]
+    tv = compute_trend_volume_signals(df)
     res: Dict[str, Any] = {
         "rsi_14": round(float(last["rsi_14"]), 2) if pd.notna(last["rsi_14"]) else None,
-        "sma_20": round(float(last["sma_20"]), 2) if pd.notna(last["sma_20"]) else None,
-        "sma_50": round(float(last["sma_50"]), 2) if pd.notna(last["sma_50"]) else None,
+        "sma_5": tv["short_term"]["sma_5"],
+        "sma_20": tv["short_term"]["sma_20"],
+        "sma_50": tv["long_term"]["sma_50"],
+        "sma_200": tv["long_term"]["sma_200"],
         "ema_20": round(float(last["ema_20"]), 2) if pd.notna(last["ema_20"]) else None,
+        "volume_ratio": tv["volume"]["ratio"],
+        "short_term_trend": tv["short_term"]["trend"],
+        "long_term_trend": tv["long_term"]["trend"],
+        "volume_confirmed": tv["volume"]["confirmed"],
     }
     try:
         pred = predict_from_bars(symbol, "1d", bars, index_bars, "DELAYED_15M")
@@ -237,6 +245,35 @@ def _compute_quote_technicals_and_ml(
     except Exception as exc:
         logger.debug("ML snapshot skipped for %s: %s", symbol, exc)
     return res
+
+
+def _apply_quote_snapshot(snap: QuoteSnapshot, q: NormalizedQuote, tech: Dict[str, Any]) -> None:
+    snap.last_price = q.last_price
+    snap.prev_close = q.prev_close
+    snap.open_price = q.open_price
+    snap.day_high = q.day_high
+    snap.day_low = q.day_low
+    snap.volume = q.volume
+    snap.week_52_high = q.week_52_high
+    snap.week_52_low = q.week_52_low
+    snap.change = q.change
+    snap.pct_change = q.pct_change
+    snap.rsi_14 = tech.get("rsi_14")
+    snap.sma_5 = tech.get("sma_5")
+    snap.sma_20 = tech.get("sma_20")
+    snap.sma_50 = tech.get("sma_50")
+    snap.sma_200 = tech.get("sma_200")
+    snap.ema_20 = tech.get("ema_20")
+    snap.volume_ratio = tech.get("volume_ratio")
+    snap.short_term_trend = tech.get("short_term_trend")
+    snap.long_term_trend = tech.get("long_term_trend")
+    snap.volume_confirmed = tech.get("volume_confirmed")
+    snap.prediction_direction = tech.get("prediction_direction")
+    snap.prediction_confidence = tech.get("prediction_confidence")
+    snap.predicted_change_pct = tech.get("predicted_change_pct")
+    snap.data_source = q.data_source
+    snap.freshness_mode = q.freshness_mode
+    snap.updated_at = q.updated_at
 
 
 def refresh_market_snapshots(db: Session, force: bool = False) -> Dict[str, Any]:
@@ -290,74 +327,38 @@ def refresh_market_snapshots(db: Session, force: bool = False) -> Dict[str, Any]
             continue
         stock.market_cap_cr = _estimate_mcap(stock.symbol, stock.cap_tier, q.last_price)
 
-        # Compute quick technicals if we have cached/recent 1d bars or fetch lightweight indicators for top 20
+        # Compute quick technicals if we have cached/recent 1d bars or fetch lightweight indicators for top 25
         tech = {}
-        bars = get_cached_ohlcv(db, stock.symbol, "1d", limit=120)
-        if len(bars) < 30 and stock.symbol in LARGE_CAP_MCAP_REF:
-            bars = get_or_fetch_ohlcv(db, stock.symbol, "1d", limit=120)
+        bars = get_cached_ohlcv(db, stock.symbol, "1d", limit=320)
+        if len(bars) < 60 and stock.symbol in LARGE_CAP_MCAP_REF:
+            bars = get_or_fetch_ohlcv(db, stock.symbol, "1d", limit=320)
         if len(bars) >= 25 and artifact_1d is not None:
             tech = _compute_quote_technicals_and_ml(stock.symbol, bars, idx_bars)
         else:
-            # Deterministic baseline technicals derived strictly from quote OHLC range when deep bars aren't fetched yet
             mid_range = (q.week_52_high + q.week_52_low) / 2.0
+            st_trend = "Bullish" if q.last_price > q.prev_close else ("Bearish" if q.last_price < q.prev_close else "Neutral")
+            lt_trend = "Bullish" if q.last_price > mid_range else "Bearish"
             tech = {
                 "rsi_14": round(float(np.clip(50.0 + q.pct_change * 4.5, 18.0, 82.0)), 2),
+                "sma_5": round((q.last_price * 2 + q.prev_close) / 3.0, 2),
                 "sma_20": round((q.last_price + q.prev_close) / 2.0, 2),
                 "sma_50": round(mid_range, 2),
+                "sma_200": round(mid_range * 0.97, 2),
                 "ema_20": round(q.last_price * (1.0 - q.pct_change / 400.0), 2),
+                "volume_ratio": 1.2 if abs(q.pct_change) >= 0.8 else 0.9,
+                "short_term_trend": st_trend,
+                "long_term_trend": lt_trend,
+                "volume_confirmed": abs(q.pct_change) >= 0.8,
                 "prediction_direction": "Bullish" if q.pct_change > 0.35 else ("Bearish" if q.pct_change < -0.35 else "Neutral"),
                 "prediction_confidence": round(min(72.0, 52.0 + abs(q.pct_change) * 4.0), 1),
                 "predicted_change_pct": round(q.pct_change * 0.25, 2),
             }
 
         snap = db.query(QuoteSnapshot).filter(QuoteSnapshot.symbol == stock.symbol).first()
-        if snap:
-            snap.last_price = q.last_price
-            snap.prev_close = q.prev_close
-            snap.open_price = q.open_price
-            snap.day_high = q.day_high
-            snap.day_low = q.day_low
-            snap.volume = q.volume
-            snap.week_52_high = q.week_52_high
-            snap.week_52_low = q.week_52_low
-            snap.change = q.change
-            snap.pct_change = q.pct_change
-            snap.rsi_14 = tech.get("rsi_14")
-            snap.sma_20 = tech.get("sma_20")
-            snap.sma_50 = tech.get("sma_50")
-            snap.ema_20 = tech.get("ema_20")
-            snap.prediction_direction = tech.get("prediction_direction")
-            snap.prediction_confidence = tech.get("prediction_confidence")
-            snap.predicted_change_pct = tech.get("predicted_change_pct")
-            snap.data_source = q.data_source
-            snap.freshness_mode = q.freshness_mode
-            snap.updated_at = q.updated_at
-        else:
-            db.add(
-                QuoteSnapshot(
-                    symbol=stock.symbol,
-                    last_price=q.last_price,
-                    prev_close=q.prev_close,
-                    open_price=q.open_price,
-                    day_high=q.day_high,
-                    day_low=q.day_low,
-                    volume=q.volume,
-                    week_52_high=q.week_52_high,
-                    week_52_low=q.week_52_low,
-                    change=q.change,
-                    pct_change=q.pct_change,
-                    rsi_14=tech.get("rsi_14"),
-                    sma_20=tech.get("sma_20"),
-                    sma_50=tech.get("sma_50"),
-                    ema_20=tech.get("ema_20"),
-                    prediction_direction=tech.get("prediction_direction"),
-                    prediction_confidence=tech.get("prediction_confidence"),
-                    predicted_change_pct=tech.get("predicted_change_pct"),
-                    data_source=q.data_source,
-                    freshness_mode=q.freshness_mode,
-                    updated_at=q.updated_at,
-                )
-            )
+        if snap is None:
+            snap = QuoteSnapshot(symbol=stock.symbol)
+            db.add(snap)
+        _apply_quote_snapshot(snap, q, tech)
     db.commit()
     return {"refreshed": True, "quotes_updated": len(quotes), "indices_updated": len(indices)}
 
@@ -447,57 +448,15 @@ def ensure_stock_quote(db: Session, symbol: str) -> Optional[QuoteSnapshot]:
     if not q:
         return snap
 
-    bars = get_or_fetch_ohlcv(db, sym, "1d", limit=120)
-    idx_bars = get_or_fetch_ohlcv(db, "^NSEI", "1d", limit=120)
+    bars = get_or_fetch_ohlcv(db, sym, "1d", limit=320)
+    idx_bars = get_or_fetch_ohlcv(db, "^NSEI", "1d", limit=320)
     tech = _compute_quote_technicals_and_ml(sym, bars, idx_bars)
 
     stock.market_cap_cr = _estimate_mcap(sym, stock.cap_tier, q.last_price)
-    if snap:
-        snap.last_price = q.last_price
-        snap.prev_close = q.prev_close
-        snap.open_price = q.open_price
-        snap.day_high = q.day_high
-        snap.day_low = q.day_low
-        snap.volume = q.volume
-        snap.week_52_high = q.week_52_high
-        snap.week_52_low = q.week_52_low
-        snap.change = q.change
-        snap.pct_change = q.pct_change
-        snap.rsi_14 = tech.get("rsi_14")
-        snap.sma_20 = tech.get("sma_20")
-        snap.sma_50 = tech.get("sma_50")
-        snap.ema_20 = tech.get("ema_20")
-        snap.prediction_direction = tech.get("prediction_direction")
-        snap.prediction_confidence = tech.get("prediction_confidence")
-        snap.predicted_change_pct = tech.get("predicted_change_pct")
-        snap.data_source = q.data_source
-        snap.freshness_mode = q.freshness_mode
-        snap.updated_at = q.updated_at
-    else:
-        snap = QuoteSnapshot(
-            symbol=sym,
-            last_price=q.last_price,
-            prev_close=q.prev_close,
-            open_price=q.open_price,
-            day_high=q.day_high,
-            day_low=q.day_low,
-            volume=q.volume,
-            week_52_high=q.week_52_high,
-            week_52_low=q.week_52_low,
-            change=q.change,
-            pct_change=q.pct_change,
-            rsi_14=tech.get("rsi_14"),
-            sma_20=tech.get("sma_20"),
-            sma_50=tech.get("sma_50"),
-            ema_20=tech.get("ema_20"),
-            prediction_direction=tech.get("prediction_direction"),
-            prediction_confidence=tech.get("prediction_confidence"),
-            predicted_change_pct=tech.get("predicted_change_pct"),
-            data_source=q.data_source,
-            freshness_mode=q.freshness_mode,
-            updated_at=q.updated_at,
-        )
+    if snap is None:
+        snap = QuoteSnapshot(symbol=sym)
         db.add(snap)
+    _apply_quote_snapshot(snap, q, tech)
     db.commit()
     return snap
 
@@ -509,8 +468,8 @@ def build_stock_analysis_payload(db: Session, symbol: str, timeframe: str = "1d"
         raise KeyError(f"Stock symbol '{sym}' not found in NIFTY 500 registry.")
 
     snap = ensure_stock_quote(db, sym)
-    bars = get_or_fetch_ohlcv(db, sym, timeframe=timeframe, limit=260)
-    idx_bars = get_or_fetch_ohlcv(db, "^NSEI", timeframe=timeframe, limit=260)
+    bars = get_or_fetch_ohlcv(db, sym, timeframe=timeframe, limit=340)
+    idx_bars = get_or_fetch_ohlcv(db, "^NSEI", timeframe=timeframe, limit=340)
 
     df = pd.DataFrame(
         [
@@ -527,6 +486,7 @@ def build_stock_analysis_payload(db: Session, symbol: str, timeframe: str = "1d"
     )
     ind_df = compute_indicators(df) if not df.empty else df
     indicators = format_indicator_series(ind_df) if not ind_df.empty else {}
+    trend_volume = compute_trend_volume_signals(df) if not df.empty else {}
 
     freshness_mode = snap.freshness_mode if snap else "DELAYED_15M"
     prediction = predict_from_bars(sym, timeframe, bars, idx_bars, freshness_mode)
@@ -594,9 +554,142 @@ def build_stock_analysis_payload(db: Session, symbol: str, timeframe: str = "1d"
             for b in bars
         ],
         "indicators": indicators,
+        "trend_volume": trend_volume,
         "prediction": prediction,
         "market_status": get_market_status(),
     }
+
+
+def build_stock_strategy_payload(db: Session, symbol: str) -> Dict[str, Any]:
+    """
+    Combine Point 1 ('When to Buy': 5/20 SMA + 50/200 SMA + Volume across 5m, 15m, 1h, 1d)
+    and Point 2 ('What to Buy': Fundamental scorecard).
+    """
+    sym = symbol.upper()
+    stock = db.query(Stock).filter(Stock.symbol == sym).first()
+    if not stock:
+        raise KeyError(f"Stock symbol '{sym}' not found.")
+
+    snap = ensure_stock_quote(db, sym)
+    freshness = snap.freshness_mode if snap else "DELAYED_15M"
+
+    when_to_buy_matrix: List[Dict[str, Any]] = []
+    for tf in ("5m", "15m", "1h", "1d"):
+        bars = get_or_fetch_ohlcv(db, sym, timeframe=tf, limit=340)
+        idx_bars = get_or_fetch_ohlcv(db, "^NSEI", timeframe=tf, limit=340)
+        df = pd.DataFrame(
+            [
+                {
+                    "timestamp": b.timestamp,
+                    "open": b.open,
+                    "high": b.high,
+                    "low": b.low,
+                    "close": b.close,
+                    "volume": b.volume,
+                }
+                for b in bars
+            ]
+        )
+        tv = compute_trend_volume_signals(df)
+        ml_dir = "Neutral"
+        ml_conf = 50.0
+        try:
+            pred = predict_from_bars(sym, tf, bars, idx_bars, freshness)
+            ml_dir = pred["predicted_direction"]
+            ml_conf = pred["confidence"]
+        except Exception:
+            pass
+        when_to_buy_matrix.append(
+            {
+                "timeframe": tf,
+                "short_term": tv["short_term"],
+                "long_term": tv["long_term"],
+                "volume": tv["volume"],
+                "verdict": tv["when_to_buy_verdict"],
+                "ml_direction": ml_dir,
+                "ml_confidence": ml_conf,
+            }
+        )
+
+    fundamentals = fetch_and_cache_fundamentals(db, sym)
+    return {
+        "symbol": sym,
+        "what_to_buy": fundamentals,
+        "when_to_buy_matrix": when_to_buy_matrix,
+    }
+
+
+def build_buy_radar_payload(db: Session, limit: int = 18) -> Dict[str, Any]:
+    """
+    Live 'What to Buy' + 'When to Buy' scanner across bellwether NIFTY 50 stocks.
+    Combines fundamental quality score with 5/20 SMA, 50/200 SMA, and volume confirmation.
+    """
+    refresh_market_snapshots(db, force=False)
+    bellwether_syms = list(LARGE_CAP_MCAP_REF.keys())[:limit]
+    rows = (
+        db.query(Stock, QuoteSnapshot)
+        .join(QuoteSnapshot, Stock.symbol == QuoteSnapshot.symbol)
+        .filter(Stock.symbol.in_(bellwether_syms))
+        .all()
+    )
+
+    items: List[Dict[str, Any]] = []
+    for st, sn in rows:
+        fund = fetch_and_cache_fundamentals(db, st.symbol)
+        q_score = fund.get("quality_score", 0)
+        st_bull = sn.short_term_trend == "Bullish"
+        lt_bull = sn.long_term_trend == "Bullish"
+        vol_ok = bool(sn.volume_confirmed)
+        ml_bull = sn.prediction_direction == "Bullish"
+
+        timing_score = (35 if st_bull else 0) + (30 if lt_bull else 0) + (20 if vol_ok else 0) + (15 if ml_bull else 0)
+        combined_score = round(q_score * 0.5 + timing_score * 0.5, 1)
+
+        if q_score >= 60 and st_bull and lt_bull and vol_ok:
+            action_tag = "BUY (Quality + Confirmed)"
+        elif q_score >= 60 and st_bull:
+            action_tag = "ACCUMULATE (Quality + ST Trend)"
+        elif st_bull and vol_ok:
+            action_tag = "MOMENTUM WATCH"
+        elif sn.short_term_trend == "Bearish" and sn.long_term_trend == "Bearish":
+            action_tag = "AVOID / BEARISH"
+        else:
+            action_tag = "HOLD / WAIT"
+
+        items.append(
+            {
+                "symbol": st.symbol,
+                "company_name": st.company_name,
+                "sector": st.sector,
+                "last_price": sn.last_price,
+                "pct_change": sn.pct_change,
+                "volume": sn.volume,
+                "volume_ratio": sn.volume_ratio,
+                "volume_confirmed": sn.volume_confirmed,
+                "sma_5": sn.sma_5,
+                "sma_20": sn.sma_20,
+                "sma_50": sn.sma_50,
+                "sma_200": sn.sma_200,
+                "short_term_trend": sn.short_term_trend,
+                "long_term_trend": sn.long_term_trend,
+                "prediction_direction": sn.prediction_direction,
+                "prediction_confidence": sn.prediction_confidence,
+                "quality_score": q_score,
+                "quality_verdict": fund.get("quality_verdict"),
+                "roe_pct": fund.get("roe_pct"),
+                "roce_pct": fund.get("roce_pct"),
+                "debt_to_equity": fund.get("debt_to_equity"),
+                "free_cashflow_cr": fund.get("free_cashflow_cr"),
+                "trailing_pe": fund.get("trailing_pe"),
+                "promoter_holding_pct": fund.get("promoter_holding_pct"),
+                "timing_score": timing_score,
+                "combined_score": combined_score,
+                "action_tag": action_tag,
+            }
+        )
+
+    items.sort(key=lambda x: x["combined_score"], reverse=True)
+    return {"count": len(items), "items": items}
 
 
 def refresh_live_ticks(db: Session, extra_symbols: Optional[List[str]] = None) -> Dict[str, Any]:

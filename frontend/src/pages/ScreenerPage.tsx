@@ -14,6 +14,9 @@ import {
 
 const PRESETS = [
   { key: "", label: "All Tracked" },
+  { key: "sma_5_20_bullish", label: "5 & 20 SMA Bullish + Vol" },
+  { key: "sma_50_200_golden", label: "50 & 200 SMA Bullish + Vol" },
+  { key: "volume_breakout", label: "Volume Surge (≥1.25x)" },
   { key: "top_gainers", label: "Top Gainers" },
   { key: "top_losers", label: "Top Losers" },
   { key: "high_volume", label: "High Volume Stocks" },
@@ -199,6 +202,8 @@ export function ScreenerPage() {
             className="w-full h-8 px-2 rounded border border-[#E5EAF1] bg-white text-[#172B4D]"
           >
             <option value="ALL">Any</option>
+            <option value="sma_5_20_bull">Short-Term (5 &gt; 20 SMA)</option>
+            <option value="sma_50_200_bull">Long-Term (50 &gt; 200 SMA)</option>
             <option value="above_sma20">Price &gt; SMA 20</option>
             <option value="golden_cross">SMA 20 &gt; SMA 50</option>
             <option value="below_sma50">Price &lt; SMA 50</option>
@@ -298,6 +303,8 @@ export function ScreenerPage() {
                   <th className="py-2.5 px-3 text-right cursor-pointer" onClick={() => toggleSort("volume")}>
                     Volume <SortIcon col="volume" />
                   </th>
+                  <th className="py-2.5 px-3 text-center">5/20 SMA</th>
+                  <th className="py-2.5 px-3 text-center">50/200 SMA</th>
                   <th className="py-2.5 px-3 text-right cursor-pointer" onClick={() => toggleSort("rsi_14")}>
                     RSI (14) <SortIcon col="rsi_14" />
                   </th>
@@ -340,6 +347,29 @@ export function ScreenerPage() {
                       </td>
                       <td className="py-2.5 px-3 text-right text-[#64748B]">
                         {formatVolume(r.volume)}
+                        {r.volume_ratio !== undefined && r.volume_ratio !== null && (
+                          <div className={`text-[10px] font-medium ${r.volume_confirmed ? "text-[#16A34A]" : "text-[#94A3B8]"}`}>
+                            {r.volume_ratio.toFixed(2)}x avg
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span
+                          className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-semibold ${
+                            directionStyles(r.short_term_trend).bg
+                          } ${directionStyles(r.short_term_trend).text} ${directionStyles(r.short_term_trend).border}`}
+                        >
+                          {r.short_term_trend ?? "—"}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span
+                          className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-semibold ${
+                            directionStyles(r.long_term_trend).bg
+                          } ${directionStyles(r.long_term_trend).text} ${directionStyles(r.long_term_trend).border}`}
+                        >
+                          {r.long_term_trend ?? "—"}
+                        </span>
                       </td>
                       <td className="py-2.5 px-3 text-right font-medium text-[#172B4D]">
                         {r.rsi_14?.toFixed(1) ?? "—"}

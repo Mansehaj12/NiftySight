@@ -52,9 +52,15 @@ class QuoteSnapshot(Base):
     change = Column(Float, nullable=False, default=0.0)
     pct_change = Column(Float, nullable=False, default=0.0)
     rsi_14 = Column(Float, nullable=True)
+    sma_5 = Column(Float, nullable=True)
     sma_20 = Column(Float, nullable=True)
     sma_50 = Column(Float, nullable=True)
+    sma_200 = Column(Float, nullable=True)
     ema_20 = Column(Float, nullable=True)
+    volume_ratio = Column(Float, nullable=True)
+    short_term_trend = Column(String(32), nullable=True)
+    long_term_trend = Column(String(32), nullable=True)
+    volume_confirmed = Column(Boolean, nullable=True)
     prediction_direction = Column(String(16), nullable=True)
     prediction_confidence = Column(Float, nullable=True)
     predicted_change_pct = Column(Float, nullable=True)
@@ -63,6 +69,33 @@ class QuoteSnapshot(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     stock = relationship("Stock", back_populates="quote")
+
+
+class FundamentalSnapshot(Base):
+    __tablename__ = "fundamental_snapshots"
+
+    symbol = Column(String(32), ForeignKey("stocks.symbol", ondelete="CASCADE"), primary_key=True)
+    roe_pct = Column(Float, nullable=True)
+    roce_pct = Column(Float, nullable=True)
+    op_margin_pct = Column(Float, nullable=True)
+    net_margin_pct = Column(Float, nullable=True)
+    revenue_cagr_pct = Column(Float, nullable=True)
+    eps_growth_pct = Column(Float, nullable=True)
+    debt_to_equity = Column(Float, nullable=True)
+    interest_coverage = Column(Float, nullable=True)
+    operating_cashflow_cr = Column(Float, nullable=True)
+    free_cashflow_cr = Column(Float, nullable=True)
+    trailing_pe = Column(Float, nullable=True)
+    forward_pe = Column(Float, nullable=True)
+    peg_ratio = Column(Float, nullable=True)
+    promoter_holding_pct = Column(Float, nullable=True)
+    institutional_holding_pct = Column(Float, nullable=True)
+    margin_history_json = Column(Text, nullable=False, default="[]")
+    checks_json = Column(Text, nullable=False, default="[]")
+    quality_score = Column(Integer, nullable=False, default=0)
+    quality_verdict = Column(String(32), nullable=False, default="Watch")
+    data_source = Column(String(40), nullable=False, default="yfinance")
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
 
 class OHLCVBar(Base):

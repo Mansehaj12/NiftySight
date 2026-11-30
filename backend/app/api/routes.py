@@ -22,7 +22,9 @@ from app.schemas.api import WatchlistCreate, WatchlistItemCreate
 from app.services.market_data.registry import provider_registry
 from app.services.market_data.yfinance_provider import CORE_INDICES, SECTOR_INDICES
 from app.services.market_service import (
+    build_buy_radar_payload,
     build_stock_analysis_payload,
+    build_stock_strategy_payload,
     get_or_fetch_ohlcv,
     iso_utc,
     refresh_live_ticks,
@@ -55,9 +57,15 @@ def _serialize_quote_row(stock: Stock, snap: Optional[QuoteSnapshot]) -> Dict[st
         "week_52_high": snap.week_52_high if snap else None,
         "week_52_low": snap.week_52_low if snap else None,
         "rsi_14": snap.rsi_14 if snap else None,
+        "sma_5": snap.sma_5 if snap else None,
         "sma_20": snap.sma_20 if snap else None,
         "sma_50": snap.sma_50 if snap else None,
+        "sma_200": snap.sma_200 if snap else None,
         "ema_20": snap.ema_20 if snap else None,
+        "volume_ratio": snap.volume_ratio if snap else None,
+        "short_term_trend": snap.short_term_trend if snap else None,
+        "long_term_trend": snap.long_term_trend if snap else None,
+        "volume_confirmed": snap.volume_confirmed if snap else None,
         "prediction_direction": snap.prediction_direction if snap else None,
         "prediction_confidence": snap.prediction_confidence if snap else None,
         "predicted_change_pct": snap.predicted_change_pct if snap else None,
@@ -284,6 +292,25 @@ def stocks_directory(
     }
 
 
+@router.get("/stocks/{symbol}/strategy")
+def get_stock_strategy(symbol: str, db: Session = Depends(get_db)):
+    try:
+        return build_stock_strategy_payload(db, symbol)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        logger.exception("Error computing strategy for %s", symbol)
+        raise HTTPException(status_code=500, detail=f"Strategy computation failed: {exc}")
+
+
+@router.get("/strategy/buy-radar")
+def get_buy_radar(
+    limit: int = Query(default=18, ge=5, le=30),
+    db: Session = Depends(get_db),
+):
+    return build_buy_radar_payload(db, limit=limit)
+
+
 @router.get("/stocks/{symbol}")
 def get_stock_analysis(
     symbol: str,
@@ -404,6 +431,15 @@ def stock_screener(
     elif preset == "bearish_momentum":
         items = [i for i in items if i["prediction_direction"] == "Bearish"]
         sort_by, sort_dir = "prediction_confidence", "desc"
+    elif preset == "sma_5_20_bullish":
+        items = [i for i in items if i.get("short_term_trend") == "Bullish" and i.get("volume_confirmed")]
+        sort_by, sort_dir = "volume_ratio", "desc"
+    elif preset == "sma_50_200_golden":
+        items = [i for i in items if i.get("long_term_trend") == "Bullish" and i.get("volume_confirmed")]
+        sort_by, sort_dir = "volume_ratio", "desc"
+    elif preset == "volume_breakout":
+        items = [i for i in items if (i.get("volume_ratio") or 0) >= 1.25]
+        sort_by, sort_dir = "volume_ratio", "desc"
 
     # Explicit user filters
     if sector and sector != "ALL":
@@ -430,6 +466,10 @@ def stock_screener(
         items = [i for i in items if i["last_price"] and i["sma_20"] and i["last_price"] > i["sma_20"]]
     elif ma_crossover == "golden_cross":
         items = [i for i in items if i["sma_20"] and i["sma_50"] and i["sma_20"] > i["sma_50"]]
+    elif ma_crossover == "sma_5_20_bull":
+        items = [i for i in items if i.get("short_term_trend") == "Bullish"]
+    elif ma_crossover == "sma_50_200_bull":
+        items = [i for i in items if i.get("long_term_trend") == "Bullish"]
     elif ma_crossover == "below_sma50":
         items = [i for i in items if i["last_price"] and i["sma_50"] and i["last_price"] < i["sma_50"]]
 
