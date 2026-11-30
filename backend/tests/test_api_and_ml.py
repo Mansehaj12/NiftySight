@@ -115,6 +115,8 @@ def test_live_ticks_and_root_endpoint(client):
     assert tick_res.status_code == 200
     body = tick_res.json()
     assert body["status"] == "ok"
+    assert body["indices_ticked"] >= 1
+    assert body["stocks_ticked"] >= 1
     assert body["updated_at"].endswith("+00:00") or body["updated_at"].endswith("Z")
 
 

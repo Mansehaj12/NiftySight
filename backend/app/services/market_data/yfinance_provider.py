@@ -236,12 +236,12 @@ class YFinanceMarketProvider(MarketDataProvider):
             yf_sym = to_yf_symbol(orig_sym)
             try:
                 fi = yf.Ticker(yf_sym).fast_info
-                px = round(_safe_float(fi.get("last_price")), 2)
-                vol = int(_safe_float(fi.get("last_volume"), 0))
+                px = round(_safe_float(getattr(fi, "last_price", None)), 2)
+                vol = int(_safe_float(getattr(fi, "last_volume", 0), 0))
                 if px > 0:
                     return orig_sym, (px, vol)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("fast_info tick failed for %s: %s", orig_sym, exc)
             return orig_sym, None
 
         out: Dict[str, tuple[float, int]] = {}

@@ -71,7 +71,6 @@ export function DashboardPage() {
     setRefreshing(true);
     try {
       await api.pollLiveTicks();
-      await api.refreshMarket();
       await loadData(timeframe, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Refresh failed");

@@ -738,7 +738,7 @@ def refresh_live_ticks(db: Session, extra_symbols: Optional[List[str]] = None) -
         r[0]
         for r in db.query(QuoteSnapshot.symbol)
         .order_by(desc(QuoteSnapshot.volume))
-        .limit(20)
+        .limit(12)
         .all()
     ]
     req_syms = [s.strip().upper() for s in (extra_symbols or []) if s.strip()]
