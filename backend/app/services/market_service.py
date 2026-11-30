@@ -1,5 +1,6 @@
 import json
 import logging
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -63,6 +64,32 @@ LARGE_CAP_MCAP_REF = {
 BOOTSTRAP_BATCH_LIMIT = 50
 CACHE_TTL_MINUTES = 10
 LIVE_TICK_TTL_SECONDS = 8
+_bg_refresh_lock = threading.Lock()
+_bg_refresh_running = False
+
+
+def _trigger_background_refresh() -> None:
+    global _bg_refresh_running
+    if _bg_refresh_running:
+        return
+
+    def _run():
+        global _bg_refresh_running
+        from app.database.session import db_session
+        try:
+            with db_session() as bg_db:
+                refresh_market_snapshots(bg_db, force=True)
+        except Exception as exc:
+            logger.warning("Background market refresh failed: %s", exc)
+        finally:
+            with _bg_refresh_lock:
+                _bg_refresh_running = False
+
+    with _bg_refresh_lock:
+        if _bg_refresh_running:
+            return
+        _bg_refresh_running = True
+        threading.Thread(target=_run, daemon=True).start()
 
 
 def iso_utc(dt: Optional[datetime]) -> str:
@@ -282,13 +309,16 @@ def refresh_market_snapshots(db: Session, force: bool = False) -> Dict[str, Any]
     _sync_model_evaluations_to_db(db)
 
     latest_idx = db.query(MarketIndexSnapshot).order_by(desc(MarketIndexSnapshot.updated_at)).first()
-    missing_sma = db.query(QuoteSnapshot).filter(QuoteSnapshot.short_term_trend.is_(None)).count() > 0
-    if not force and not missing_sma and latest_idx and latest_idx.updated_at:
+    quote_count = db.query(QuoteSnapshot).count()
+    if not force and quote_count >= 25 and latest_idx and latest_idx.updated_at:
         updated = latest_idx.updated_at
         if updated.tzinfo is None:
             updated = updated.replace(tzinfo=timezone.utc)
         if datetime.now(timezone.utc) - updated < timedelta(minutes=CACHE_TTL_MINUTES):
             return {"refreshed": False, "reason": "cache_fresh"}
+        # Serve cached snapshot immediately and refresh in background so page reload never hangs
+        _trigger_background_refresh()
+        return {"refreshed": False, "reason": "background_refresh_started"}
 
     provider = provider_registry.get_primary_provider()
     indices = provider.fetch_indices()
@@ -328,11 +358,9 @@ def refresh_market_snapshots(db: Session, force: bool = False) -> Dict[str, Any]
             continue
         stock.market_cap_cr = _estimate_mcap(stock.symbol, stock.cap_tier, q.last_price)
 
-        # Compute quick technicals if we have cached/recent 1d bars or fetch lightweight indicators for top 25
+        # Compute quick technicals directly from batch-downloaded 1y bars (zero extra HTTP calls)
         tech = {}
-        bars = get_cached_ohlcv(db, stock.symbol, "1d", limit=320)
-        if len(bars) < 60 and stock.symbol in LARGE_CAP_MCAP_REF:
-            bars = get_or_fetch_ohlcv(db, stock.symbol, "1d", limit=320)
+        bars = q.history_bars if q.history_bars else get_cached_ohlcv(db, stock.symbol, "1d", limit=260)
         if len(bars) >= 25 and artifact_1d is not None:
             tech = _compute_quote_technicals_and_ml(stock.symbol, bars, idx_bars)
         else:
@@ -390,10 +418,16 @@ def get_or_fetch_ohlcv(
     db: Session, symbol: str, timeframe: str = "1d", limit: int = 240
 ) -> List[NormalizedBar]:
     sym = symbol.upper()
+    cached = get_cached_ohlcv(db, sym, timeframe, limit=limit)
+    if len(cached) >= min(40, limit):
+        latest_ts = cached[-1].timestamp
+        max_age = 120 if timeframe in ("5m", "15m", "1h") else 1800
+        if datetime.now(timezone.utc).timestamp() - latest_ts < max_age:
+            return cached
+
     provider = provider_registry.get_primary_provider()
     bars = provider.fetch_ohlcv(sym, timeframe=timeframe, limit=limit)
     if not bars and provider is not provider_registry.demo:
-        cached = get_cached_ohlcv(db, sym, timeframe, limit=limit)
         if cached:
             return cached
         bars = provider_registry.demo.fetch_ohlcv(sym, timeframe=timeframe, limit=limit)

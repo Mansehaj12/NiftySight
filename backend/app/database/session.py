@@ -39,9 +39,12 @@ def _create_engine_with_fallback():
     sqlite_url = f"sqlite:///{settings.SQLITE_PATH}"
     eng = create_engine(
         sqlite_url,
-        connect_args={"check_same_thread": False},
+        connect_args={"check_same_thread": False, "timeout": 15},
         pool_pre_ping=True,
     )
+    with eng.connect() as conn:
+        conn.execute(text("PRAGMA journal_mode=WAL"))
+        conn.execute(text("PRAGMA synchronous=NORMAL"))
     return eng, "sqlite_dev_fallback"
 
 

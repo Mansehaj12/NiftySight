@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { RefreshCw, TrendingDown, TrendingUp } from "lucide-react";
 import { CandlestickChart, type OscillatorKey, type OverlayKey } from "../charts/CandlestickChart";
@@ -29,6 +29,7 @@ export function DashboardPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [autoStream, setAutoStream] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const tickingRef = useRef(false);
 
   const loadData = async (tf: Timeframe, silent = false) => {
     try {
@@ -48,17 +49,21 @@ export function DashboardPage() {
     loadData(timeframe);
   }, [timeframe]);
 
-  // Live intraday polling every 5 seconds when NSE is open and autoStream is enabled
+  // Live intraday polling every 8 seconds with in-flight guard when NSE is open
   useEffect(() => {
     if (!autoStream || !data?.market_status?.is_open) return;
     const interval = setInterval(async () => {
+      if (tickingRef.current) return;
+      tickingRef.current = true;
       try {
         await api.pollLiveTicks();
         await loadData(timeframe, true);
       } catch {
         // silent background tick error
+      } finally {
+        tickingRef.current = false;
       }
-    }, 5000);
+    }, 8000);
     return () => clearInterval(interval);
   }, [autoStream, data?.market_status?.is_open, timeframe]);
 
@@ -129,7 +134,7 @@ export function DashboardPage() {
                   autoStream ? "bg-[#16A34A] animate-pulse" : "bg-[#94A3B8]"
                 }`}
               />
-              {autoStream ? "Live Ticks: ON (5s)" : "Live Ticks: Paused"}
+              {autoStream ? "Live Ticks: ON (8s)" : "Live Ticks: Paused"}
             </button>
           )}
           <span className="text-[11px] text-[#64748B] tabular-nums">

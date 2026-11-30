@@ -31,6 +31,7 @@ class NormalizedQuote:
     data_source: str = "yfinance"
     freshness_mode: str = "DELAYED_15M"  # LIVE | DELAYED_15M | HISTORICAL | DEMO_MODE
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    history_bars: List[NormalizedBar] = field(default_factory=list)
 
 
 @dataclass

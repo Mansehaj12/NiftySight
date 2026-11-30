@@ -135,6 +135,17 @@ class YFinanceMarketProvider(MarketDataProvider):
                         pct_change = round((change / prev_close) * 100, 2) if prev_close > 0 else 0.0
                         w52_high = round(_safe_float(df["High"].max(), last_price), 2)
                         w52_low = round(_safe_float(df["Low"].min(), last_price), 2)
+                        hist_bars = [
+                            NormalizedBar(
+                                timestamp=int(pd.Timestamp(ts_idx).timestamp()),
+                                open=round(_safe_float(r["Open"], last_price), 2),
+                                high=round(_safe_float(r["High"], last_price), 2),
+                                low=round(_safe_float(r["Low"], last_price), 2),
+                                close=round(_safe_float(r["Close"], last_price), 2),
+                                volume=max(0, int(_safe_float(r.get("Volume", 0), 0))),
+                            )
+                            for ts_idx, r in df.tail(260).iterrows()
+                        ]
                         results[nse_sym] = NormalizedQuote(
                             symbol=nse_sym,
                             last_price=last_price,
@@ -150,6 +161,7 @@ class YFinanceMarketProvider(MarketDataProvider):
                             data_source="yfinance",
                             freshness_mode="DELAYED_15M",
                             updated_at=now,
+                            history_bars=hist_bars,
                         )
                     except Exception:
                         continue

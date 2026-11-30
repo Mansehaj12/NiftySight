@@ -1,9 +1,9 @@
 export function CardSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div className="panel-card p-4 animate-pulse space-y-3">
-      <div className="h-4 w-1/3 bg-[#F1F5F9] rounded" />
+      <div className="h-4 w-1/3 bg-[#E2E8F0] rounded" />
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="h-8 bg-[#F7F9FC] rounded" />
+        <div key={i} className="h-8 bg-[#F1F5F9] rounded" />
       ))}
     </div>
   );
