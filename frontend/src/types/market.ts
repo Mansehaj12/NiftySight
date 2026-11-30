@@ -52,6 +52,12 @@ export interface StockRow {
   short_term_trend?: Direction | null;
   long_term_trend?: Direction | null;
   volume_confirmed?: boolean | null;
+  roe_pct?: number | null;
+  roce_pct?: number | null;
+  debt_to_equity?: number | null;
+  free_cashflow_cr?: number | null;
+  trailing_pe?: number | null;
+  quality_score?: number | null;
   prediction_direction: Direction | null;
   prediction_confidence: number | null;
   predicted_change_pct: number | null;

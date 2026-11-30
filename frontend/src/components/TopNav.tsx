@@ -96,7 +96,7 @@ export function TopNav({ profile, onProfileChange, health }: TopNavProps) {
     <header className="sticky top-0 z-40 bg-white border-b border-[#E5EAF1]">
       <div className="max-w-[1440px] mx-auto px-4 lg:px-6 h-14 flex items-center justify-between gap-3">
         {/* Brand + Nav */}
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-3 shrink-0">
           <NavLink to="/" className="flex items-center gap-2 shrink-0">
             <div className="w-7 h-7 rounded bg-[#2563EB] flex items-center justify-center text-white">
               <Activity className="w-4 h-4" />
@@ -105,7 +105,7 @@ export function TopNav({ profile, onProfileChange, health }: TopNavProps) {
               <span className="text-[15px] font-bold tracking-tight text-[#172B4D]">
                 NiftySight
               </span>
-              <span className="hidden xl:inline-block ml-1.5 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[#64748B]">
+              <span className="hidden 2xl:inline-block ml-1.5 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[#64748B]">
                 NSE/BSE
               </span>
             </div>
@@ -118,7 +118,7 @@ export function TopNav({ profile, onProfileChange, health }: TopNavProps) {
                 to={to}
                 end={to === "/"}
                 className={({ isActive }) =>
-                  `flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[12px] xl:text-[13px] font-medium whitespace-nowrap transition-colors ${
+                  `flex items-center gap-1 px-2 py-1.5 rounded text-[12px] font-medium whitespace-nowrap transition-colors ${
                     isActive
                       ? "bg-[#EFF6FF] text-[#2563EB]"
                       : "text-[#64748B] hover:text-[#172B4D] hover:bg-[#F1F5F9]"
@@ -134,7 +134,7 @@ export function TopNav({ profile, onProfileChange, health }: TopNavProps) {
 
         {/* Search + Profile */}
         <div className="flex items-center gap-2 flex-1 lg:flex-initial justify-end min-w-0">
-          <div ref={searchRef} className="relative w-full max-w-[260px] lg:w-52 xl:w-64">
+          <div ref={searchRef} className="relative w-full max-w-[230px] lg:w-44 xl:w-56">
             <div className="flex items-center bg-[#F7F9FC] border border-[#E5EAF1] focus-within:border-[#2563EB] focus-within:bg-white rounded px-2.5 h-9 transition-colors">
               <Search className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
               <input

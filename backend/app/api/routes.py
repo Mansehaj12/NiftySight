@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.market_clock import get_market_status
 from app.database.models import (
+    FundamentalSnapshot,
     MarketIndexSnapshot,
     QuoteSnapshot,
     Stock,
@@ -397,6 +398,9 @@ def stock_screener(
     min_price: Optional[float] = None,
     max_price: Optional[float] = None,
     ma_crossover: Optional[str] = None,
+    min_roe: Optional[float] = None,
+    max_de: Optional[float] = None,
+    positive_fcf: Optional[bool] = None,
     sort_by: str = "pct_change",
     sort_dir: str = "desc",
     limit: int = Query(default=60, ge=1, le=200),
@@ -404,11 +408,21 @@ def stock_screener(
 ):
     refresh_market_snapshots(db, force=False)
     rows = (
-        db.query(Stock, QuoteSnapshot)
+        db.query(Stock, QuoteSnapshot, FundamentalSnapshot)
         .join(QuoteSnapshot, Stock.symbol == QuoteSnapshot.symbol)
+        .outerjoin(FundamentalSnapshot, Stock.symbol == FundamentalSnapshot.symbol)
         .all()
     )
-    items = [_serialize_quote_row(st, sn) for st, sn in rows]
+    items = []
+    for st, sn, fn in rows:
+        row_dict = _serialize_quote_row(st, sn)
+        row_dict["roe_pct"] = fn.roe_pct if fn else None
+        row_dict["roce_pct"] = fn.roce_pct if fn else None
+        row_dict["debt_to_equity"] = fn.debt_to_equity if fn else None
+        row_dict["free_cashflow_cr"] = fn.free_cashflow_cr if fn else None
+        row_dict["trailing_pe"] = fn.trailing_pe if fn else None
+        row_dict["quality_score"] = fn.quality_score if fn else None
+        items.append(row_dict)
 
     # Apply preset overrides
     if preset == "top_gainers":
@@ -440,6 +454,9 @@ def stock_screener(
     elif preset == "volume_breakout":
         items = [i for i in items if (i.get("volume_ratio") or 0) >= 1.25]
         sort_by, sort_dir = "volume_ratio", "desc"
+    elif preset == "quality_fundamentals":
+        items = [i for i in items if (i.get("quality_score") or 0) >= 60]
+        sort_by, sort_dir = "quality_score", "desc"
 
     # Explicit user filters
     if sector and sector != "ALL":
@@ -472,6 +489,12 @@ def stock_screener(
         items = [i for i in items if i.get("long_term_trend") == "Bullish"]
     elif ma_crossover == "below_sma50":
         items = [i for i in items if i["last_price"] and i["sma_50"] and i["last_price"] < i["sma_50"]]
+    if min_roe is not None:
+        items = [i for i in items if i.get("roe_pct") is not None and i["roe_pct"] >= min_roe]
+    if max_de is not None:
+        items = [i for i in items if i.get("debt_to_equity") is not None and i["debt_to_equity"] <= max_de]
+    if positive_fcf:
+        items = [i for i in items if i.get("free_cashflow_cr") is not None and i["free_cashflow_cr"] > 0]
 
     reverse = sort_dir.lower() != "asc"
     items.sort(key=lambda x: (x.get(sort_by) is None, x.get(sort_by) or 0), reverse=reverse)

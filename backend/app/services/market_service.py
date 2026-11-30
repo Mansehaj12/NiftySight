@@ -282,7 +282,8 @@ def refresh_market_snapshots(db: Session, force: bool = False) -> Dict[str, Any]
     _sync_model_evaluations_to_db(db)
 
     latest_idx = db.query(MarketIndexSnapshot).order_by(desc(MarketIndexSnapshot.updated_at)).first()
-    if not force and latest_idx and latest_idx.updated_at:
+    missing_sma = db.query(QuoteSnapshot).filter(QuoteSnapshot.short_term_trend.is_(None)).count() > 0
+    if not force and not missing_sma and latest_idx and latest_idx.updated_at:
         updated = latest_idx.updated_at
         if updated.tzinfo is None:
             updated = updated.replace(tzinfo=timezone.utc)

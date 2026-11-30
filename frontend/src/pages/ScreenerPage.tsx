@@ -14,6 +14,7 @@ import {
 
 const PRESETS = [
   { key: "", label: "All Tracked" },
+  { key: "quality_fundamentals", label: "Quality Fundamentals (What to Buy)" },
   { key: "sma_5_20_bullish", label: "5 & 20 SMA Bullish + Vol" },
   { key: "sma_50_200_golden", label: "50 & 200 SMA Bullish + Vol" },
   { key: "volume_breakout", label: "Volume Surge (≥1.25x)" },
@@ -39,6 +40,9 @@ export function ScreenerPage() {
   const [minVol, setMinVol] = useState("");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
+  const [minRoe, setMinRoe] = useState("");
+  const [maxDe, setMaxDe] = useState("");
+  const [positiveFcf, setPositiveFcf] = useState(false);
   const [sortBy, setSortBy] = useState("pct_change");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -64,6 +68,9 @@ export function ScreenerPage() {
           min_volume: minVol ? Number(minVol) : undefined,
           min_price: minPrice ? Number(minPrice) : undefined,
           max_price: maxPrice ? Number(maxPrice) : undefined,
+          min_roe: minRoe ? Number(minRoe) : undefined,
+          max_de: maxDe ? Number(maxDe) : undefined,
+          positive_fcf: positiveFcf ? "true" : undefined,
           sort_by: sortBy,
           sort_dir: sortDir,
         });
@@ -88,6 +95,9 @@ export function ScreenerPage() {
     minVol,
     minPrice,
     maxPrice,
+    minRoe,
+    maxDe,
+    positiveFcf,
     sortBy,
     sortDir,
   ]);
@@ -113,6 +123,9 @@ export function ScreenerPage() {
     setMinVol("");
     setMinPrice("");
     setMaxPrice("");
+    setMinRoe("");
+    setMaxDe("");
+    setPositiveFcf(false);
     setSortBy("pct_change");
     setSortDir("desc");
   };
@@ -271,6 +284,39 @@ export function ScreenerPage() {
             />
           </div>
         </div>
+
+        <div>
+          <label className="block text-[11px] font-medium text-[#64748B] mb-1">Min ROE % / Max D/E</label>
+          <div className="flex gap-1">
+            <input
+              type="number"
+              placeholder="ROE≥15"
+              value={minRoe}
+              onChange={(e) => setMinRoe(e.target.value)}
+              className="w-1/2 h-8 px-2 rounded border border-[#E5EAF1] bg-[#F7F9FC]"
+            />
+            <input
+              type="number"
+              step="0.1"
+              placeholder="D/E≤1"
+              value={maxDe}
+              onChange={(e) => setMaxDe(e.target.value)}
+              className="w-1/2 h-8 px-2 rounded border border-[#E5EAF1] bg-[#F7F9FC]"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-end">
+          <label className="flex items-center gap-2 h-8 px-2.5 rounded border border-[#E5EAF1] bg-[#F7F9FC] w-full cursor-pointer text-[11px] font-medium text-[#172B4D]">
+            <input
+              type="checkbox"
+              checked={positiveFcf}
+              onChange={(e) => setPositiveFcf(e.target.checked)}
+              className="accent-[#2563EB]"
+            />
+            Positive FCF
+          </label>
+        </div>
       </div>
 
       {error && <ErrorBanner message={error} />}
@@ -307,6 +353,12 @@ export function ScreenerPage() {
                   <th className="py-2.5 px-3 text-center">50/200 SMA</th>
                   <th className="py-2.5 px-3 text-right cursor-pointer" onClick={() => toggleSort("rsi_14")}>
                     RSI (14) <SortIcon col="rsi_14" />
+                  </th>
+                  <th className="py-2.5 px-3 text-right cursor-pointer" onClick={() => toggleSort("roe_pct")}>
+                    ROE % <SortIcon col="roe_pct" />
+                  </th>
+                  <th className="py-2.5 px-3 text-right cursor-pointer" onClick={() => toggleSort("quality_score")}>
+                    Fund. Score <SortIcon col="quality_score" />
                   </th>
                   <th className="py-2.5 px-3 text-right cursor-pointer" onClick={() => toggleSort("market_cap_cr")}>
                     Market Cap <SortIcon col="market_cap_cr" />
@@ -373,6 +425,24 @@ export function ScreenerPage() {
                       </td>
                       <td className="py-2.5 px-3 text-right font-medium text-[#172B4D]">
                         {r.rsi_14?.toFixed(1) ?? "—"}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-[#172B4D]">
+                        {r.roe_pct !== null && r.roe_pct !== undefined ? `${r.roe_pct.toFixed(1)}%` : "—"}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        {r.quality_score !== null && r.quality_score !== undefined ? (
+                          <span
+                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                              r.quality_score >= 60
+                                ? "bg-[#F0FDF4] text-[#16A34A]"
+                                : "bg-[#F1F5F9] text-[#64748B]"
+                            }`}
+                          >
+                            {r.quality_score}/100
+                          </span>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right text-[#64748B]">
                         {formatMarketCap(r.market_cap_cr)}
