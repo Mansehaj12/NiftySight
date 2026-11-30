@@ -45,7 +45,8 @@ export function App() {
         <footer className="border-t border-[#E5EAF1] bg-white mt-8">
           <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-[#64748B]">
             <span>
-              <strong className="text-[#172B4D]">NiftySight</strong> · Indian Equities Intelligence &amp; Probabilistic ML Analytics
+              <strong className="text-[#172B4D]">NiftySight</strong> · Built by{" "}
+              <strong className="text-[#172B4D]">Mansehaj Preet Singh</strong> · Indian Equities Intelligence &amp; Probabilistic ML Analytics
             </span>
             <span>
               Predictions are statistical estimates based on historical market data and are not investment advice.
