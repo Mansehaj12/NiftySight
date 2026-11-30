@@ -166,7 +166,7 @@ def market_overview(
         {"time": b.timestamp, "open": b.open, "high": b.high, "low": b.low, "close": b.close, "volume": b.volume}
         for b in nifty_bars
     ]
-    if chart_bars and nifty_live and nifty_live.last_price > 0:
+    if chart_bars and nifty_live and nifty_live.last_price > 0 and nifty_live.freshness_mode != "DEMO_MODE":
         last_bar = chart_bars[-1]
         px = nifty_live.last_price
         last_bar["close"] = px

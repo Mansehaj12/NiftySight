@@ -310,7 +310,13 @@ def refresh_market_snapshots(db: Session, force: bool = False) -> Dict[str, Any]
 
     latest_idx = db.query(MarketIndexSnapshot).order_by(desc(MarketIndexSnapshot.updated_at)).first()
     quote_count = db.query(QuoteSnapshot).count()
-    if not force and quote_count >= 25 and latest_idx and latest_idx.updated_at:
+    is_real_cache = latest_idx is not None and latest_idx.freshness_mode != "DEMO_MODE"
+    if (
+        not force
+        and quote_count >= 25
+        and is_real_cache
+        and latest_idx.updated_at
+    ):
         updated = latest_idx.updated_at
         if updated.tzinfo is None:
             updated = updated.replace(tzinfo=timezone.utc)
@@ -325,6 +331,10 @@ def refresh_market_snapshots(db: Session, force: bool = False) -> Dict[str, Any]
     sectors = provider.fetch_sector_indices()
 
     if not indices:
+        # Never overwrite real cached closing/live data with synthetic DEMO_MODE on a transient blip
+        if is_real_cache and quote_count >= 10 and provider.name != "demo_snapshot":
+            logger.warning("Primary provider returned empty indices; preserving real cached snapshots.")
+            return {"refreshed": False, "reason": "preserved_real_cache"}
         provider = provider_registry.demo
         indices = provider.fetch_indices()
         sectors = provider.fetch_sector_indices()
@@ -341,6 +351,9 @@ def refresh_market_snapshots(db: Session, force: bool = False) -> Dict[str, Any]
     symbols = [s.symbol for s in nifty50_stocks]
     quotes = provider.fetch_batch_quotes(symbols)
     if not quotes and provider is not provider_registry.demo:
+        if is_real_cache and quote_count >= 10:
+            logger.warning("Batch quote fetch returned empty; preserving existing real quotes.")
+            return {"refreshed": False, "reason": "preserved_real_quotes"}
         quotes = provider_registry.demo.fetch_batch_quotes(symbols)
 
     # Preload NIFTY 50 daily bars once for ML context
